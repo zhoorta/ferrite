@@ -143,6 +143,9 @@ it('is scheduled nightly only when FERRITE_SCRUB_BLOBS is set', function () {
     expect($events)->toHaveCount(1)
         ->and($events->first()->filtersPass(app()))->toBeFalse();
 
+    // a boolean option value would be compiled to --verify='1', which the console rejects
+    expect($events->first()->command)->toContain(' --verify --limit=');
+
     config(['ferrite.scrub_blobs' => 50]);
     expect($events->first()->filtersPass(app()))->toBeTrue();
 });
