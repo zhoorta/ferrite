@@ -102,6 +102,11 @@ class NodeResponder
 
         $jpeg = $this->thumbnails->get($node);
 
+        // A big image is being made by a queue job: not an image yet, and not a final "none".
+        if ($jpeg === true) {
+            return new Response('', 202, ['Retry-After' => '10', 'Cache-Control' => 'no-store', ...$this->safetyHeaders()]);
+        }
+
         return $jpeg === null ? null : new Response($jpeg, 200, $headers + [
             'Content-Type' => 'image/jpeg',
             'Content-Length' => (string) strlen($jpeg),

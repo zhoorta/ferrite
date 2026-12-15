@@ -20,7 +20,7 @@ Rules that every response follows:
 
 Downloads support a single `Range` (`bytes=a-b`, `a-`, `-n`), answer `416` for unsatisfiable ranges, ignore multi-range requests, and use the SHA-256 as the `ETag` (`If-None-Match` gives `304`). The stream is opened at the start offset by `StorageManager::openStream()`: seeked on the local disk, fetched at that offset on SFTP, requested as a byte range on S3 (see `docs/storage-search-activity.md`).
 
-Thumbnails use GD. Images over 30 MB, over 40 megapixels, or that would not fit in `memory_limit` get none. Video thumbnails, and previews of Office files, are not supported.
+Thumbnails use GD. Images up to 12 megapixels are made while the request waits. Bigger ones (a 600 dpi A3 scan is about 70 megapixels) are made by a `MakeThumbnail` job on the `default` queue, whose worker raises its memory limit to 1 GB for it; until it is done the thumbnail URL answers `202` with `Retry-After`, and the browser shows the placeholder icon until the next load. Images over 30 MB, over 150 megapixels, or that would not fit in memory get none, and are not tried again for a day. Without a queue worker (`QUEUE_CONNECTION=sync`) the job runs inside the request. Video thumbnails, and previews of Office files, are not supported.
 
 ## Hardening still recommended
 

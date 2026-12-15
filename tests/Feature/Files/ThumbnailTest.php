@@ -1,7 +1,11 @@
 <?php
 
+use App\Jobs\MakeThumbnail;
 use App\Models\User;
 use App\Support\StorageManager;
+use App\Support\Thumbnailer;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -69,4 +73,27 @@ it('skips images with too many pixels', function () {
     $node = storedFile($this->user, 'huge.png', $png, mime: 'image/png');
 
     $this->get(route('nodes.thumbnail', $node))->assertNotFound();
+});
+
+it('leaves a big image to a queue job and answers 202 until it is made', function () {
+    Queue::fake();
+    // 13 megapixels of one colour: a small file, but too much to decode inside a request.
+    $node = storedFile($this->user, 'scan.png', pngBytes(4000, 3250), mime: 'image/png');
+
+    $this->get(route('nodes.thumbnail', $node))->assertStatus(202)->assertHeader('Retry-After');
+    Queue::assertPushed(MakeThumbnail::class, fn ($job) => $job->nodeId === $node->id);
+
+    (new MakeThumbnail($node->id))->handle(app(Thumbnailer::class));
+
+    $size = getimagesizefromstring($this->get(route('nodes.thumbnail', $node))->assertOk()->getContent());
+    expect($size[0])->toBe(256)->and($size[1])->toBe(208);
+});
+
+it('stops queueing an image the job could not make', function () {
+    Queue::fake();
+    $node = storedFile($this->user, 'scan.png', pngBytes(4000, 3250), mime: 'image/png');
+    Cache::put('thumbnail-failed:'.$node->path, true, now()->addDay());
+
+    $this->get(route('nodes.thumbnail', $node))->assertNotFound();
+    Queue::assertNothingPushed();
 });
